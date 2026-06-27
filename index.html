@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PCAPdroid Desktop - Network Traffic Sniffer & Analyzer</title>
+  
+  <!-- FontAwesome Icons for Network Dashboard -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Google Fonts: Outfit (high-tech UI) and JetBrains Mono (for raw Hex / Packet dumps) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Core Design System stylesheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="dark-theme">
+
+  <!-- Main Desktop Window App Container -->
+  <div class="app-window shadow-glow">
+    
+    <!-- Title Bar with Window Controls & Real-time Info -->
+    <header class="titlebar">
+      <div class="window-controls">
+        <span class="control-dot close" title="Close"></span>
+        <span class="control-dot minimize" title="Minimize"></span>
+        <span class="control-dot maximize" title="Maximize"></span>
+      </div>
+      
+      <!-- App title / status badge -->
+      <div class="app-title-container">
+        <i class="fa-solid fa-shield-halved text-primary icon-spin-hover"></i>
+        <span class="app-title">PCAPdroid <span class="badge badge-glow badge-success" id="serviceStatus">SERVICE: ACTIVE</span></span>
+      </div>
+      
+      <!-- Network Bandwidth Rates -->
+      <div class="bandwidth-ticker">
+        <div class="ticker-item">
+          <i class="fa-solid fa-arrow-down text-accent-down"></i>
+          <span class="rate-val" id="downRate">0.0 KB/s</span>
+        </div>
+        <div class="ticker-item">
+          <i class="fa-solid fa-arrow-up text-accent-up"></i>
+          <span class="rate-val" id="upRate">0.0 KB/s</span>
+        </div>
+        <div class="divider"></div>
+        <div class="total-metric">
+          <span class="lbl">TOTAL DATA:</span>
+          <span class="val" id="totalBytes">0.00 MB</span>
+        </div>
+      </div>
+      
+      <!-- Toggle Capture Controls -->
+      <div class="titlebar-controls">
+        <button id="toggleCaptureBtn" class="btn btn-danger btn-sm flex-center gap-2">
+          <i class="fa-solid fa-pause" id="captureBtnIcon"></i>
+          <span id="captureBtnText">Pause Capture</span>
+        </button>
+        <button id="clearLogsBtn" class="btn btn-outline btn-sm flex-center gap-1" title="Clear connections list">
+          <i class="fa-solid fa-trash-can"></i>
+          <span>Clear</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace Area -->
+    <div class="workspace">
+      
+      <!-- Left Sidebar Navigation -->
+      <aside class="sidebar">
+        <!-- Sidebar Navigation List -->
+        <nav class="sidebar-nav">
+          <button class="nav-item active" data-tab="connections">
+            <i class="fa-solid fa-network-wired"></i>
+            <span>Connections</span>
+            <span class="badge badge-info" id="activeConnCount">0</span>
+          </button>
+          
+          <button class="nav-item" data-tab="apps">
+            <i class="fa-solid fa-cubes"></i>
+            <span>Apps Metrics</span>
+          </button>
+          
+          <button class="nav-item" data-tab="dns">
+            <i class="fa-solid fa-globe"></i>
+            <span>DNS Queries</span>
+            <span class="badge badge-warning" id="dnsAlertCount">0</span>
+          </button>
+          
+          <button class="nav-item" data-tab="analytics">
+            <i class="fa-solid fa-chart-line"></i>
+            <span>Traffic Charts</span>
+          </button>
+          
+          <button class="nav-item" data-tab="firewall">
+            <i class="fa-solid fa-firewall"></i>
+            <span>Firewall Rules</span>
+          </button>
+        </nav>
+        
+        <!-- PCAP Import widget inside sidebar -->
+        <div class="sidebar-pcap-panel">
+          <div class="pcap-import-card" id="sidebarPcapZone">
+            <i class="fa-solid fa-file-invoice-dollar text-primary pcap-file-icon"></i>
+            <h4>Import PCAP File</h4>
+            <p>Drag & drop or click to upload</p>
+            <input type="file" id="pcapFileInput" accept=".pcap" class="hidden-file-input">
+          </div>
+          <div class="pcap-active-badge hidden" id="pcapActiveBadge">
+            <span class="dots"></span>
+            <span class="label">PCAP File Loaded</span>
+            <button id="resetLiveBtn" class="btn-icon-sm" title="Return to Live Monitoring">
+              <i class="fa-solid fa-times-circle"></i>
+            </button>
+          </div>
+        </div>
+        
+        <!-- Bottom Interface Status -->
+        <div class="sidebar-footer">
+          <div class="footer-status-row">
+            <span class="dot dot-success animate-pulse"></span>
+            <span class="status-lbl">Local Sniffer Engine</span>
+          </div>
+          <div class="footer-ip-row">
+            <span>VPN IP: <strong>10.1.10.1</strong></span>
+            <span>Port: <strong>8080</strong></span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Panel / Tab content switches -->
+      <main class="content-panel">
+        
+        <!-- CONNECTIONS LOG TAB -->
+        <section id="connections-tab" class="tab-content active">
+          <!-- Filters Toolbar -->
+          <div class="toolbar">
+            <div class="search-box">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <input type="text" id="connSearchInput" placeholder="Search by app, domain, or IP address...">
+            </div>
+            
+            <div class="filter-controls">
+              <!-- Filter App -->
+              <select id="filterAppSelect" class="select-filter">
+                <option value="all">All Apps</option>
+                <!-- populated dynamically -->
+              </select>
+              
+              <!-- Filter Protocol -->
+              <select id="filterProtocolSelect" class="select-filter">
+                <option value="all">All Protocols</option>
+                <option value="TCP">TCP</option>
+                <option value="UDP">UDP</option>
+                <option value="TLS">TLS</option>
+                <option value="DNS">DNS</option>
+              </select>
+              
+              <!-- Filter Status -->
+              <select id="filterStatusSelect" class="select-filter">
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="closed">Closed</option>
+                <option value="blocked">Blocked</option>
+              </select>
+            </div>
+          </div>
+          
+          <!-- Connections Log Table container -->
+          <div class="table-container">
+            <table class="table" id="connectionsTable">
+              <thead>
+                <tr>
+                  <th style="width: 110px;">Time</th>
+                  <th style="width: 140px;">Application</th>
+                  <th style="width: 90px;">Protocol</th>
+                  <th>Destination / Host</th>
+                  <th style="width: 140px;">Geographical IP</th>
+                  <th style="width: 100px; text-align: right;">Size</th>
+                  <th style="width: 100px; text-align: center;">Status</th>
+                </tr>
+              </thead>
+              <tbody id="connectionsBody">
+                <!-- populated dynamically -->
+              </tbody>
+            </table>
+            
+            <!-- Table empty state -->
+            <div id="tableEmptyState" class="empty-state hidden">
+              <i class="fa-solid fa-network-wired text-muted empty-icon"></i>
+              <h3>No Connections Logged</h3>
+              <p>Start network capture or drag in a PCAP file to begin parsing packets.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- APP METRICS TAB -->
+        <section id="apps-tab" class="tab-content">
+          <div class="section-header">
+            <h2>Application Traffic Breakdown</h2>
+            <p>Bandwidth usage and security rules per client application.</p>
+          </div>
+          
+          <div class="apps-grid" id="appsGrid">
+            <!-- populated dynamically -->
+          </div>
+        </section>
+
+        <!-- DNS QUERIES TAB -->
+        <section id="dns-tab" class="tab-content">
+          <div class="section-header">
+            <h2>DNS Queries & Resolutions</h2>
+            <p>Domain name resolution logging and latency details.</p>
+          </div>
+          
+          <div class="table-container">
+            <table class="table" id="dnsTable">
+              <thead>
+                <tr>
+                  <th style="width: 110px;">Time</th>
+                  <th>Domain Query</th>
+                  <th style="width: 80px;">Type</th>
+                  <th>Resolved IP / Canonical Name</th>
+                  <th style="width: 100px; text-align: right;">Latency</th>
+                  <th style="width: 150px;">Requesting App</th>
+                </tr>
+              </thead>
+              <tbody id="dnsBody">
+                <!-- populated dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TRAFFIC CHARTS TAB -->
+        <section id="analytics-tab" class="tab-content">
+          <div class="section-header">
+            <h2>Real-time Traffic Analytics</h2>
+            <p>Live throughput graphing and protocol metrics.</p>
+          </div>
+          
+          <div class="charts-container-grid">
+            <!-- Throughput Graph Card -->
+            <div class="chart-card glass-panel">
+              <div class="chart-header">
+                <h3>Bandwidth Throughput Over Time</h3>
+                <span class="legend flex gap-3">
+                  <span class="legend-item"><span class="legend-dot bg-accent-down"></span> Download</span>
+                  <span class="legend-item"><span class="legend-dot bg-accent-up"></span> Upload</span>
+                </span>
+              </div>
+              <div class="chart-body-canvas">
+                <canvas id="throughputChart" width="600" height="240"></canvas>
+              </div>
+            </div>
+            
+            <!-- Side-by-Side smaller widgets -->
+            <div class="analytics-subgrid">
+              
+              <!-- Protocol Distribution -->
+              <div class="chart-card glass-panel flex-1">
+                <div class="chart-header">
+                  <h3>Protocol Distribution</h3>
+                </div>
+                <div class="pie-chart-container flex items-center justify-between gap-6 p-4">
+                  <div class="pie-svg-wrap">
+                    <svg width="150" height="150" viewBox="0 0 150 150" class="donut-chart-svg">
+                      <!-- Circular layers filled via JavaScript -->
+                      <circle cx="75" cy="75" r="55" class="donut-base" stroke="#1f2937" stroke-width="20" fill="transparent"></circle>
+                      <circle cx="75" cy="75" r="55" id="donutTcp" stroke="#2563eb" stroke-dasharray="0 345.5" stroke-dashoffset="0" stroke-width="20" fill="transparent"></circle>
+                      <circle cx="75" cy="75" r="55" id="donutUdp" stroke="#a855f7" stroke-dasharray="0 345.5" stroke-dashoffset="0" stroke-width="20" fill="transparent"></circle>
+                      <circle cx="75" cy="75" r="55" id="donutTls" stroke="#22c55e" stroke-dasharray="0 345.5" stroke-dashoffset="0" stroke-width="20" fill="transparent"></circle>
+                      <circle cx="75" cy="75" r="55" id="donutDns" stroke="#eab308" stroke-dasharray="0 345.5" stroke-dashoffset="0" stroke-width="20" fill="transparent"></circle>
+                    </svg>
+                    <div class="donut-center-text">
+                      <span class="val" id="donutTotalPkts">0</span>
+                      <span class="lbl">Packets</span>
+                    </div>
+                  </div>
+                  <div class="pie-legend flex-1 flex flex-col gap-2" id="donutLegendList">
+                    <!-- filled by script -->
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Connection States Metric -->
+              <div class="chart-card glass-panel flex-1">
+                <div class="chart-header">
+                  <h3>Security Metrics</h3>
+                </div>
+                <div class="security-grid-metrics">
+                  <div class="metric-block">
+                    <span class="val text-danger" id="blockedConnsVal">0</span>
+                    <span class="lbl">Blocked Connection Requests</span>
+                  </div>
+                  <div class="metric-block">
+                    <span class="val text-warning" id="activeWebsocketsVal">0</span>
+                    <span class="lbl">Active TLS WebSockets</span>
+                  </div>
+                  <div class="metric-block">
+                    <span class="val text-primary" id="totalUniqueIpsVal">0</span>
+                    <span class="lbl">Unique Destinations Visited</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- FIREWALL SETTINGS TAB -->
+        <section id="firewall-tab" class="tab-content">
+          <div class="section-header">
+            <h2>Firewall & Access Control Configuration</h2>
+            <p>Set custom blocking rules for applications or target IP subnets.</p>
+          </div>
+          
+          <div class="firewall-workspace">
+            <div class="glass-panel p-6 flex flex-col gap-4 max-w-xl">
+              <h3>Create Custom IP Block Rule</h3>
+              <div class="flex-row gap-3 items-end">
+                <div class="flex-1 flex flex-col gap-1.5">
+                  <label for="fwTargetIp" class="text-xs font-semibold text-gray-400">Target IP or Subnet Range</label>
+                  <input type="text" id="fwTargetIp" placeholder="e.g. 192.168.1.10 or 8.8.8.8" class="text-input">
+                </div>
+                <div class="flex flex-col gap-1.5" style="width: 140px;">
+                  <label for="fwProtocol" class="text-xs font-semibold text-gray-400">Protocol</label>
+                  <select id="fwProtocol" class="select-filter text-input" style="width: 100%;">
+                    <option value="ALL">ALL</option>
+                    <option value="TCP">TCP</option>
+                    <option value="UDP">UDP</option>
+                  </select>
+                </div>
+                <button id="addFwRuleBtn" class="btn btn-primary">Add Rule</button>
+              </div>
+            </div>
+            
+            <div class="firewall-rules-list-section mt-8">
+              <h3>Active Firewall Block Rules</h3>
+              <div class="table-container mt-4">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Rule Scope</th>
+                      <th>Target Address / Scope</th>
+                      <th>Protocol</th>
+                      <th style="width: 120px; text-align: center;">Matches</th>
+                      <th style="width: 100px; text-align: center;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="firewallRulesBody">
+                    <!-- dynamically populated -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+        
+      </main>
+
+    </div>
+
+    <!-- Right Side Sliding Detail Drawer (for inspection of packet payload) -->
+    <div class="drawer" id="detailsDrawer">
+      <div class="drawer-header">
+        <div class="flex items-center gap-3">
+          <span class="app-icon-wrap" id="drawerAppIcon"></span>
+          <div>
+            <h3 id="drawerAppName" class="drawer-title">App Name</h3>
+            <span id="drawerDomain" class="drawer-subtitle">destination.domain.com</span>
+          </div>
+        </div>
+        <button id="closeDrawerBtn" class="btn-close" aria-label="Close drawer">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      
+      <!-- Navigation tabs inside drawer -->
+      <div class="drawer-tabs">
+        <button class="drawer-tab active" data-drawer-tab="drawer-general">General Info</button>
+        <button class="drawer-tab" data-drawer-tab="drawer-headers">HTTP Headers</button>
+        <button class="drawer-tab" data-drawer-tab="drawer-payload">Payload Hex View</button>
+      </div>
+      
+      <!-- Drawer tabs content -->
+      <div class="drawer-body">
+        
+        <!-- Tab 1: General Connection Metadata -->
+        <div id="drawer-general" class="drawer-tab-content active">
+          <div class="metadata-section">
+            <h4>Network Info</h4>
+            <div class="meta-grid">
+              <div class="meta-row"><span>Source IP</span><strong id="metaSrcIp">10.1.10.1</strong></div>
+              <div class="meta-row"><span>Source Port</span><strong id="metaSrcPort">51204</strong></div>
+              <div class="meta-row"><span>Destination IP</span><strong id="metaDstIp">8.8.8.8</strong></div>
+              <div class="meta-row"><span>Destination Port</span><strong id="metaDstPort">53</strong></div>
+              <div class="meta-row"><span>Protocol type</span><strong id="metaProto" class="text-primary">UDP (DNS)</strong></div>
+              <div class="meta-row"><span>Duration</span><strong id="metaDuration">12.5s</strong></div>
+            </div>
+          </div>
+          
+          <div class="metadata-section">
+            <h4>Geographical & ASN Registry</h4>
+            <div class="meta-grid">
+              <div class="meta-row"><span>ISP / Network Owner</span><strong id="metaIsp">Google LLC</strong></div>
+              <div class="meta-row"><span>Autonomous System (ASN)</span><strong id="metaAsn">AS15169</strong></div>
+              <div class="meta-row"><span>Geographic Location</span><strong id="metaGeo">United States 🇺🇸</strong></div>
+            </div>
+          </div>
+          
+          <div class="metadata-section">
+            <h4>Data Metrics</h4>
+            <div class="meta-grid">
+              <div class="meta-row"><span>Packets Transmitted</span><strong id="metaPackets">14</strong></div>
+              <div class="meta-row"><span>Bytes Sent</span><strong id="metaSentBytes" class="text-accent-up">1.2 KB</strong></div>
+              <div class="meta-row"><span>Bytes Received</span><strong id="metaRecvBytes" class="text-accent-down">4.8 KB</strong></div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Tab 2: HTTP Request / Response Headers -->
+        <div id="drawer-headers" class="drawer-tab-content">
+          <div class="headers-inspector" id="headersInspector">
+            <!-- Filled dynamically -->
+            <pre class="headers-block text-warning font-mono" style="padding: 10px; font-size: 11px;">Loading HTTP headers...</pre>
+          </div>
+        </div>
+        
+        <!-- Tab 3: Binary Payload Hex View -->
+        <div id="drawer-payload" class="drawer-tab-content flex-col h-full">
+          <div class="payload-actions mb-3 flex justify-between items-center">
+            <span class="text-xs text-gray-500 font-semibold">OFFSET | HEX BYTES | ASCII</span>
+            <button class="btn btn-outline btn-xs" id="copyPayloadBtn"><i class="fa-solid fa-copy"></i> Copy Raw</button>
+          </div>
+          <div class="hex-viewer-container flex-1">
+            <pre class="hex-viewer" id="hexViewerOutput">
+<!-- populated dynamically in JetBrains Mono -->
+            </pre>
+          </div>
+        </div>
+
+      </div>
+    </div>
+    
+  </div>
+
+  <!-- Javascript Logic files -->
+  <script src="app.js"></script>
+</body>
+</html>
